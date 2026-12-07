@@ -1082,24 +1082,36 @@
   }
   .word-cell:hover { background: rgba(244, 185, 66, 0.15); }
   .word-cell.lang2 { font-style: italic; }
+  /* Hidden word: the real text stays in place but invisible, so the column
+     width and row height don't change when words are hidden or revealed.
+     On top sits a pill of the same size for every word (no length hint). */
   .cell-hidden {
-    display: inline-block;
     color: transparent;
+    user-select: none;
+  }
+  .word-cell.masked { position: relative; }
+  .word-cell.masked::after {
+    content: '••••••';
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 72px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     background: var(--cream);
     border-radius: 6px;
-    padding: 2px 8px;
-    user-select: none;
-    transition: color 0.15s;
-  }
-  .cell-hidden::before {
-    content: '••••••';
-    color: var(--ink);
-    opacity: 0.3;
+    color: rgba(26, 24, 22, 0.3);
     font-family: 'DM Mono', monospace;
     font-style: normal;
+    font-weight: 400;
+    font-size: 13px;
     letter-spacing: 0.2em;
+    pointer-events: none;
   }
-  .cell-hidden:hover::before { opacity: 0.6; }
+  .word-cell.masked:hover::after { color: rgba(26, 24, 22, 0.6); }
 
   .badge {
     display: inline-block;
@@ -1899,6 +1911,7 @@ let state = {
   selectedTopics: new Set(),
   wordsFilterTopics: new Set(), // topic filter for the All Words table
   selectedWords: new Set(), // word ids ticked in the All Words table (custom card set)
+  cellOverrides: new Set(), // "wordId:l1" / "wordId:l2" cells flipped against their column's show/hide setting
   excludeStatuses: new Set(),
   session: null,
   filter: 'all',
@@ -3095,6 +3108,15 @@ window.addEventListener('resize', () => {
 });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncFloatHead);
 
+// A word cell is shown if its column is shown, unless the user flipped that one cell
+function isCellVisible(wordId, col) {
+  return state.colVisibility[col] !== state.cellOverrides.has(`${wordId}:${col}`);
+}
+function wordCellHtml(text, visible) {
+  const safe = escapeHtml(text || '');
+  return visible ? safe : `<span class="cell-hidden">${safe}</span>`;
+}
+
 function renderWordsTable() {
   applyColumnVisibility();
   renderWordsTopicButton();
@@ -3146,12 +3168,8 @@ function renderWordsTable() {
     const badge = getStatusBadge(status);
     const topic = state.topics.find(t => t.id === w.topicId);
     const isStruggling = status === 'struggling';
-    const l1Cell = state.colVisibility.l1
-      ? escapeHtml(w.l1 || '')
-      : `<span class="cell-hidden"></span>`;
-    const l2Cell = state.colVisibility.l2
-      ? escapeHtml(w.l2 || '')
-      : `<span class="cell-hidden"></span>`;
+    const l1Cell = wordCellHtml(w.l1, isCellVisible(w.id, 'l1'));
+    const l2Cell = wordCellHtml(w.l2, isCellVisible(w.id, 'l2'));
     const isSelected = state.selectedWords.has(w.id);
     return `
       <tr class="${isStruggling ? 'struggling' : ''} ${isSelected ? 'selected' : ''}" data-id="${w.id}" data-index="${i}">
@@ -3161,8 +3179,8 @@ function renderWordsTable() {
             <span class="row-num">${i + 1}</span>
           </label>
         </td>
-        <td class="word-cell">${l1Cell}</td>
-        <td class="word-cell lang2">${l2Cell}</td>
+        <td class="word-cell ${isCellVisible(w.id, 'l1') ? '' : 'masked'}">${l1Cell}</td>
+        <td class="word-cell lang2 ${isCellVisible(w.id, 'l2') ? '' : 'masked'}">${l2Cell}</td>
         <td>${topic ? `<span style="font-family: 'DM Mono', monospace; font-size: 12px;">${topic.emoji} ${escapeHtml(topic.name)}</span>` : '—'}</td>
         <td><span class="badge clickable ${badge.cls}" data-status-btn title="Click to change status">${badge.text}</span></td>
         <td style="text-align:center; font-family: 'DM Mono', monospace;">${w.mistakes}</td>
@@ -3261,17 +3279,14 @@ function renderWordsTable() {
       const id = tr.dataset.id;
       const word = state.words.find(w => w.id === id);
       if (!word) return;
-      const isL2 = td.classList.contains('lang2');
-      const hasHidden = td.querySelector('.cell-hidden');
-      const text = isL2 ? word.l2 : word.l1;
-      if (hasHidden) {
-        // Reveal
-        td.innerHTML = escapeHtml(text);
-      } else {
-        // Hide
-        td.innerHTML = `<span class="cell-hidden"></span>`;
-      }
-      syncFloatHead(); // column widths may have changed
+      const col = td.classList.contains('lang2') ? 'l2' : 'l1';
+      const key = `${id}:${col}`;
+      // Remember the flip so it survives re-renders (status change, edits, sync...)
+      if (state.cellOverrides.has(key)) state.cellOverrides.delete(key);
+      else state.cellOverrides.add(key);
+      const visible = isCellVisible(id, col);
+      td.innerHTML = wordCellHtml(word[col], visible);
+      td.classList.toggle('masked', !visible);
     });
   });
 
@@ -3389,13 +3404,19 @@ document.querySelectorAll('.filter-chip').forEach(chip => {
     renderWordsTable();
   });
 });
+// Column eye toggles show/hide every word in the column (and drop single-cell flips there)
+function clearCellOverrides(col) {
+  state.cellOverrides.forEach(k => { if (k.endsWith(':' + col)) state.cellOverrides.delete(k); });
+}
 document.getElementById('eyeLang1').addEventListener('click', () => {
   state.colVisibility.l1 = !state.colVisibility.l1;
+  clearCellOverrides('l1');
   localStorage.setItem(COL_VIS_KEY, JSON.stringify(state.colVisibility));
   renderWordsTable();
 });
 document.getElementById('eyeLang2').addEventListener('click', () => {
   state.colVisibility.l2 = !state.colVisibility.l2;
+  clearCellOverrides('l2');
   localStorage.setItem(COL_VIS_KEY, JSON.stringify(state.colVisibility));
   renderWordsTable();
 });
