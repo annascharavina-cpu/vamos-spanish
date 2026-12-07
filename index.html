@@ -829,6 +829,12 @@
   }
   .filter-chip:hover { background: var(--mustard); }
   .filter-chip.active { background: var(--ink); color: var(--bg); }
+  /* Desktop: chips flow inside .filter-row as before */
+  .status-chips { display: contents; }
+
+  /* Sticky copy of the words-table header, used when the table scrolls sideways
+     (a real sticky <thead> can't stick to the screen inside an overflow container) */
+  .float-head { display: none; }
 
   /* Topic multi-select dropdown */
   .topic-select {
@@ -1132,6 +1138,54 @@
     font-size: 14px;
   }
   .icon-btn:hover { background: var(--mustard); }
+
+  /* Word selection (All words → custom card set) */
+  .sel-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .sel-cell input[type=checkbox] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--terracotta);
+    cursor: pointer;
+    margin: 0;
+  }
+  .sel-cell .row-num {
+    font-family: 'DM Mono', monospace;
+    opacity: 0.4;
+  }
+  tbody tr.selected { background: rgba(244, 185, 66, 0.22); }
+  tbody tr.selected:hover { background: rgba(244, 185, 66, 0.32); }
+  .select-bar {
+    display: none;
+    position: sticky;
+    bottom: 12px;
+    z-index: 20;
+    margin: 12px;
+    padding: 12px 16px;
+    background: var(--ink);
+    color: var(--bg);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+  }
+  .select-bar.visible { display: flex; }
+  .select-bar strong {
+    font-family: 'Fraunces', serif;
+    font-size: 20px;
+    color: var(--mustard);
+  }
+  .select-bar .btn.ghost { color: var(--bg); border-color: var(--bg); background: transparent; }
+  .select-bar .btn.ghost:hover { background: rgba(255,255,255,0.12); }
+  .select-bar .spacer { margin-left: auto; }
   .icon-btn.danger:hover { background: var(--terracotta); color: var(--bg); }
 
   /* ============ IMPORT ============ */
@@ -1407,6 +1461,29 @@
   /* ============ MOBILE ============ */
   @media (max-width: 900px) {
     .import-grid { grid-template-columns: 1fr; }
+    /* Narrow screens: swipe the words table left/right instead of squeezing it */
+    .table-scroll {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-x: contain;
+      border-radius: 0 0 17px 17px;
+    }
+    .float-head {
+      display: block;
+      position: sticky;
+      top: 0;
+      height: 0;
+      z-index: 15;
+    }
+    .float-head-inner {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      overflow: hidden;
+    }
+    .float-head table { table-layout: fixed; }
+    .float-head thead th { position: static; box-sizing: border-box; }
   }
 
   @media (max-width: 700px) {
@@ -1455,27 +1532,35 @@
     .word-cell { font-size: 15px; }
     .badge { font-size: 10px; padding: 2px 8px; }
 
-    /* Mobile: show only #, L1, L2 — hide topic/status/mistakes/streak/actions */
-    #wordsTable thead th:nth-child(n+4),
-    #wordsTable tbody td:nth-child(n+4) {
-      display: none;
+    /* Mobile: all columns stay; the table scrolls sideways (see .table-scroll) */
+    #wordsTable { min-width: 720px; }
+    .status-chips {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      width: calc(100% + 32px);
+      margin: 0 -16px;
+      padding: 2px 16px;
+      scrollbar-width: none;
     }
+    .status-chips::-webkit-scrollbar { display: none; }
+    .status-chips .filter-chip,
+    .status-chips .setup-label { flex: 0 0 auto; white-space: nowrap; }
+
     #wordsTable thead th:nth-child(1),
-    #wordsTable tbody td:nth-child(1) {
+    #wordsTable tbody td:nth-child(1),
+    .float-head thead th:nth-child(1) {
       width: 28px;
       padding-left: 12px;
       padding-right: 6px;
     }
-    #wordsTable thead th:nth-child(2),
-    #wordsTable thead th:nth-child(3) {
-      width: 50%;
-    }
-    #wordsTable tbody td:nth-child(2),
-    #wordsTable tbody td:nth-child(3) {
-      cursor: pointer;
-      user-select: none;
-    }
-    #wordsTable .word-cell { font-size: 16px; }
+    #wordsTable .word-cell { font-size: 16px; min-width: 110px; }
+    #wordsTable .row-num { display: none; }
+    .select-bar { margin: 8px; padding: 10px 12px; }
+    .select-bar .spacer { margin-left: 0; width: 100%; }
+    .select-bar #studySelectedWords { flex: 1; }
 
     .import-panel { padding: 20px; }
     .import-panel h3 { font-size: 19px; }
@@ -1566,12 +1651,14 @@
         <input type="text" class="table-search" id="wordSearch" placeholder="search by word...">
       </div>
       <div class="filter-row">
-        <span class="setup-label">Status:</span>
-        <button class="filter-chip active" data-filter="all">All</button>
-        <button class="filter-chip" data-filter="struggling">⚠ Struggling</button>
-        <button class="filter-chip" data-filter="familiar">◐ Familiar</button>
-        <button class="filter-chip" data-filter="mastered">✓ Mastered</button>
-        <button class="filter-chip" data-filter="new">⊙ New</button>
+        <div class="status-chips">
+          <span class="setup-label">Status:</span>
+          <button class="filter-chip active" data-filter="all">All</button>
+          <button class="filter-chip" data-filter="struggling">⚠ Struggling</button>
+          <button class="filter-chip" data-filter="familiar">◐ Familiar</button>
+          <button class="filter-chip" data-filter="mastered">✓ Mastered</button>
+          <button class="filter-chip" data-filter="new">⊙ New</button>
+        </div>
         <span style="margin-left: 12px;" class="setup-label">Topics:</span>
         <div class="topic-select" id="wordsTopicSelect">
           <button class="topic-select-btn" id="wordsTopicBtn">
@@ -1591,10 +1678,16 @@
         </div>
         <span style="margin-left:auto" class="setup-label" id="rowCount"></span>
       </div>
+      <div class="float-head" id="floatHead"><div class="float-head-inner" id="floatHeadInner"></div></div>
+      <div class="table-scroll" id="wordsTableScroll">
       <table id="wordsTable">
           <thead>
             <tr>
-              <th style="width: 30px;">#</th>
+              <th style="width: 30px;">
+                <label class="sel-cell" title="Select all shown words">
+                  <input type="checkbox" id="selectAllWords">
+                </label>
+              </th>
               <th>
                 <span class="col-header">
                   <span id="lang1Header">Language 1</span>
@@ -1616,6 +1709,13 @@
           </thead>
           <tbody id="wordsBody"></tbody>
         </table>
+      </div>
+      <div class="select-bar" id="selectBar">
+        <span><strong id="selectedCount">0</strong> selected</span>
+        <button class="btn ghost small" id="clearSelectedWords">Clear</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="studySelectedWords">→ Study as cards</button>
+      </div>
     </div>
   </section>
 
@@ -1798,6 +1898,7 @@ let state = {
   topics: [],
   selectedTopics: new Set(),
   wordsFilterTopics: new Set(), // topic filter for the All Words table
+  selectedWords: new Set(), // word ids ticked in the All Words table (custom card set)
   excludeStatuses: new Set(),
   session: null,
   filter: 'all',
@@ -2362,7 +2463,7 @@ function updateStudyPoolBadge() {
   renderHeaderStats();
 }
 
-function buildSessionDeck(wordPool) {
+function buildSessionDeck(wordPool, { allMastered = false } = {}) {
   const struggling = wordPool.filter(w => getWordStatus(w) === 'struggling');
   const newOnes = wordPool.filter(w => getWordStatus(w) === 'new');
   const learning = wordPool.filter(w => getWordStatus(w) === 'learning');
@@ -2372,23 +2473,28 @@ function buildSessionDeck(wordPool) {
   struggling.sort((a, b) => b.mistakes - a.mistakes);
   const middle = [...newOnes, ...learning, ...familiar];
   middle.sort(() => Math.random() - 0.5);
-  const masteredReview = mastered.slice(0, Math.ceil(mastered.length / 2));
+  // Hand-picked sets keep every word; otherwise review only half of mastered ones
+  const masteredReview = allMastered ? mastered.slice() : mastered.slice(0, Math.ceil(mastered.length / 2));
   masteredReview.sort(() => Math.random() - 0.5);
 
   return [...struggling, ...middle, ...masteredReview].map(w => w.id);
 }
 
-function startSession() {
-  const pool = getStudyPool();
+// customIds: hand-picked word ids from the All Words table (ignores topic/status filters)
+function startSession(customIds = null) {
+  const pool = customIds
+    ? state.words.filter(w => customIds.includes(w.id))
+    : getStudyPool();
   if (pool.length === 0) {
-    toast('No words to study with current filters', 'error');
+    toast(customIds ? 'Selected words no longer exist' : 'No words to study with current filters', 'error');
     return;
   }
-  const deck = buildSessionDeck(pool);
+  const deck = buildSessionDeck(pool, { allMastered: !!customIds });
   state.session = {
     deck, index: 0,
     correctIds: [], wrongIds: [],
-    flipped: false
+    flipped: false,
+    customIds: customIds ? customIds.slice() : null
   };
   renderStudyView();
 }
@@ -2545,7 +2651,7 @@ function renderStudyView() {
       renderStudyView();
     });
 
-    document.getElementById('startBtn').addEventListener('click', startSession);
+    document.getElementById('startBtn').addEventListener('click', () => startSession());
     document.getElementById('goToTopics').addEventListener('click', () => {
       document.querySelector('[data-view=topics]').click();
     });
@@ -2598,17 +2704,18 @@ function renderStudyView() {
         </div>
         <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
           <button class="btn primary" id="restartBtn">↻ Another session</button>
-          <button class="btn ghost" id="exitBtn">Back to topics</button>
+          <button class="btn ghost" id="exitBtn">${s.customIds ? 'Back to all words' : 'Back to topics'}</button>
         </div>
       </div>
     `;
     document.getElementById('restartBtn').addEventListener('click', () => {
+      const customIds = s.customIds;
       state.session = null;
-      startSession();
+      startSession(customIds);
     });
     document.getElementById('exitBtn').addEventListener('click', () => {
       state.session = null;
-      document.querySelector('[data-view=topics]').click();
+      document.querySelector(`[data-view=${s.customIds ? 'words' : 'topics'}]`).click();
     });
     return;
   }
@@ -2631,7 +2738,7 @@ function renderStudyView() {
 
   container.innerHTML = `
     <div class="study-controls">
-      <h2>Session</h2>
+      <h2>${s.customIds ? 'Custom set' : 'Session'}</h2>
       <div class="progress-info">${s.index + 1} / ${s.deck.length} · ✓ ${s.correctIds.length} · ✗ ${s.wrongIds.length}</div>
     </div>
     <div class="card-stage">
@@ -2898,6 +3005,96 @@ function renderWordsTopicButton() {
   }
 }
 
+// ---- Word selection → custom card set ----
+var visibleWordIds = [];     // ids of rows currently shown in the table (in display order)
+var lastCheckedIndex = null; // for shift-click range selection
+
+function updateSelectionUI() {
+  const count = state.selectedWords.size;
+  document.getElementById('selectedCount').textContent = count;
+  document.getElementById('selectBar').classList.toggle('visible', count > 0);
+  const studyBtn = document.getElementById('studySelectedWords');
+  studyBtn.textContent = `→ Study ${count} as cards`;
+
+  // Header checkbox reflects the currently shown rows
+  const all = document.getElementById('selectAllWords');
+  const shownSelected = visibleWordIds.filter(id => state.selectedWords.has(id)).length;
+  all.checked = visibleWordIds.length > 0 && shownSelected === visibleWordIds.length;
+  all.indeterminate = shownSelected > 0 && shownSelected < visibleWordIds.length;
+  const floatAll = document.querySelector('#floatHeadInner [data-proxy=selectAllWords]');
+  if (floatAll) {
+    floatAll.checked = all.checked;
+    floatAll.indeterminate = all.indeterminate;
+  }
+}
+
+document.getElementById('selectAllWords').addEventListener('change', (e) => {
+  if (e.target.checked) visibleWordIds.forEach(id => state.selectedWords.add(id));
+  else visibleWordIds.forEach(id => state.selectedWords.delete(id));
+  renderWordsTable();
+});
+document.getElementById('clearSelectedWords').addEventListener('click', () => {
+  state.selectedWords.clear();
+  renderWordsTable();
+});
+document.getElementById('studySelectedWords').addEventListener('click', () => {
+  const ids = Array.from(state.selectedWords);
+  if (ids.length === 0) return;
+  startSession(ids);
+  if (!state.session) return;
+  document.querySelector('[data-view=study]').click();
+});
+
+// ---- Sticky header for the sideways-scrolling table (narrow screens) ----
+// Builds a copy of <thead> that sticks to the top of the screen, with the same
+// column widths, and follows the table's horizontal scroll. Clicks on its
+// controls (select-all, eye toggles) are forwarded to the real header.
+function syncFloatHead() {
+  const holder = document.getElementById('floatHead');
+  const inner = document.getElementById('floatHeadInner');
+  const table = document.getElementById('wordsTable');
+  if (getComputedStyle(holder).display === 'none' || table.offsetWidth === 0) {
+    inner.innerHTML = '';
+    return;
+  }
+  const origThead = table.tHead;
+  const clone = origThead.cloneNode(true);
+  clone.querySelectorAll('[id]').forEach(el => {
+    el.dataset.proxy = el.id;
+    el.removeAttribute('id');
+  });
+  const origThs = origThead.querySelectorAll('th');
+  clone.querySelectorAll('th').forEach((th, i) => {
+    th.style.width = origThs[i].getBoundingClientRect().width + 'px';
+  });
+  const origAll = document.getElementById('selectAllWords');
+  const cloneAll = clone.querySelector('[data-proxy=selectAllWords]');
+  cloneAll.checked = origAll.checked;
+  cloneAll.indeterminate = origAll.indeterminate;
+
+  const t = document.createElement('table');
+  t.style.width = table.getBoundingClientRect().width + 'px';
+  t.appendChild(clone);
+  inner.innerHTML = '';
+  inner.appendChild(t);
+  t.style.transform = `translateX(${-document.getElementById('wordsTableScroll').scrollLeft}px)`;
+}
+
+document.getElementById('floatHeadInner').addEventListener('click', (e) => {
+  const proxy = e.target.closest('[data-proxy]');
+  if (!proxy) return;
+  e.preventDefault();
+  document.getElementById(proxy.dataset.proxy).click();
+});
+document.getElementById('wordsTableScroll').addEventListener('scroll', (e) => {
+  const t = document.querySelector('#floatHeadInner table');
+  if (t) t.style.transform = `translateX(${-e.target.scrollLeft}px)`;
+}, { passive: true });
+window.addEventListener('resize', () => {
+  if (document.getElementById('view-words').classList.contains('active')) syncFloatHead();
+});
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncFloatHead);
+
 function renderWordsTable() {
   applyColumnVisibility();
   renderWordsTopicButton();
@@ -2931,8 +3128,16 @@ function renderWordsTable() {
 
   document.getElementById('rowCount').textContent = `${rows.length} of ${state.words.length}`;
 
+  // Drop selections for words that were deleted (locally or via sync)
+  const existingIds = new Set(state.words.map(w => w.id));
+  state.selectedWords.forEach(id => { if (!existingIds.has(id)) state.selectedWords.delete(id); });
+  visibleWordIds = rows.map(w => w.id);
+  lastCheckedIndex = null;
+  updateSelectionUI();
+
   if (rows.length === 0) {
     body.innerHTML = `<tr><td colspan="8" style="text-align:center; padding: 40px; opacity: 0.5; font-family: 'DM Mono', monospace;">— no words match —</td></tr>`;
+    syncFloatHead();
     return;
   }
 
@@ -2947,9 +3152,15 @@ function renderWordsTable() {
     const l2Cell = state.colVisibility.l2
       ? escapeHtml(w.l2 || '')
       : `<span class="cell-hidden"></span>`;
+    const isSelected = state.selectedWords.has(w.id);
     return `
-      <tr class="${isStruggling ? 'struggling' : ''}" data-id="${w.id}">
-        <td style="font-family: 'DM Mono', monospace; opacity: 0.4;">${i + 1}</td>
+      <tr class="${isStruggling ? 'struggling' : ''} ${isSelected ? 'selected' : ''}" data-id="${w.id}" data-index="${i}">
+        <td>
+          <label class="sel-cell">
+            <input type="checkbox" class="word-check" ${isSelected ? 'checked' : ''}>
+            <span class="row-num">${i + 1}</span>
+          </label>
+        </td>
         <td class="word-cell">${l1Cell}</td>
         <td class="word-cell lang2">${l2Cell}</td>
         <td>${topic ? `<span style="font-family: 'DM Mono', monospace; font-size: 12px;">${topic.emoji} ${escapeHtml(topic.name)}</span>` : '—'}</td>
@@ -2966,6 +3177,33 @@ function renderWordsTable() {
       </tr>
     `;
   }).join('');
+
+  // Row checkboxes (shift-click selects a range)
+  body.querySelectorAll('.word-check').forEach(cb => {
+    cb.addEventListener('click', (e) => {
+      const tr = cb.closest('tr');
+      const idx = Number(tr.dataset.index);
+      const checked = cb.checked;
+      if (e.shiftKey && lastCheckedIndex !== null && lastCheckedIndex < visibleWordIds.length) {
+        const [from, to] = [Math.min(lastCheckedIndex, idx), Math.max(lastCheckedIndex, idx)];
+        for (let j = from; j <= to; j++) {
+          if (checked) state.selectedWords.add(visibleWordIds[j]);
+          else state.selectedWords.delete(visibleWordIds[j]);
+        }
+        body.querySelectorAll('tr[data-id]').forEach(row => {
+          const sel = state.selectedWords.has(row.dataset.id);
+          row.classList.toggle('selected', sel);
+          row.querySelector('.word-check').checked = sel;
+        });
+      } else {
+        if (checked) state.selectedWords.add(tr.dataset.id);
+        else state.selectedWords.delete(tr.dataset.id);
+        tr.classList.toggle('selected', checked);
+      }
+      lastCheckedIndex = idx;
+      updateSelectionUI();
+    });
+  });
 
   body.querySelectorAll('[data-act]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -3033,8 +3271,11 @@ function renderWordsTable() {
         // Hide
         td.innerHTML = `<span class="cell-hidden"></span>`;
       }
+      syncFloatHead(); // column widths may have changed
     });
   });
+
+  syncFloatHead();
 }
 
 // Manually change word status by setting mistakes/streak to canonical values
