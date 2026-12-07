@@ -2270,6 +2270,12 @@ function getWordStatus(w) {
   return 'learning';
 }
 
+// 0% → red, 50% → yellow, 100% → green
+function progressColor(percent) {
+  const p = Math.max(0, Math.min(100, percent));
+  return `hsl(${Math.round(p * 1.2)}, 70%, 48%)`;
+}
+
 function getStatusBadge(status) {
   const map = {
     struggling: { cls: 'struggling', text: '⚠ struggling' },
@@ -2863,7 +2869,7 @@ function renderTopics() {
         <div class="topic-name">${escapeHtml(t.name)}</div>
         <div class="topic-meta">${words.length} words · ${mastered} mastered</div>
         <div class="topic-progress">
-          <div class="topic-progress-fill" style="width: ${progress}%; background: ${t.color};"></div>
+          <div class="topic-progress-fill" style="width: ${progress}%; background: ${progressColor(progress)};"></div>
         </div>
         <div class="topic-stats">
           ${newCount > 0 ? `<span class="topic-stat">${newCount} ⊙ new</span>` : ''}
