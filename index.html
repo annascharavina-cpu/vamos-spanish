@@ -3476,24 +3476,58 @@ function parseDelimited(text) {
   const hasHeader = firstParts.some(p => ['lang1', 'lang2', 'language 1', 'language 2', 'l1', 'l2', 'русский', 'испанский', 'topic', 'тема', 'ru', 'es'].includes(p));
 
   let dataLines = lines;
-  let columnMap = { l1: 0, l2: 1, topic: 2 };
+  // Progress columns (mistakes / streak / status) are only read from a file with a header,
+  // e.g. one made by "Export CSV"
+  let columnMap = { l1: 0, l2: 1, topic: 2, mistakes: -1, streak: -1, status: -1 };
   if (hasHeader) {
     dataLines = lines.slice(1);
     firstParts.forEach((p, i) => {
+      p = p.replace(/^﻿/, '');
       if (['lang1', 'l1', 'language 1', 'русский', 'ru'].includes(p)) columnMap.l1 = i;
       if (['lang2', 'l2', 'language 2', 'испанский', 'es', 'spanish'].includes(p)) columnMap.l2 = i;
       if (['topic', 'тема', 'category'].includes(p)) columnMap.topic = i;
+      if (['mistakes', 'ошибки'].includes(p)) columnMap.mistakes = i;
+      if (['streak', 'streak ✓', 'серия'].includes(p)) columnMap.streak = i;
+      if (['status', 'статус'].includes(p)) columnMap.status = i;
     });
   }
+
+  const num = (parts, i) => {
+    if (i < 0) return null;
+    const n = parseInt(parts[i], 10);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
 
   return dataLines.map(line => {
     const parts = parseCsvLine(line, delimiter);
     return {
       l1: parts[columnMap.l1] || '',
       l2: parts[columnMap.l2] || '',
-      topic: parts[columnMap.topic] || ''
+      topic: parts[columnMap.topic] || '',
+      mistakes: num(parts, columnMap.mistakes),
+      streak: num(parts, columnMap.streak),
+      status: columnMap.status >= 0 ? parseStatusText(parts[columnMap.status]) : null
     };
   }).filter(r => r.l1 && r.l2);
+}
+
+// "⚠ struggling" / "✓ mastered" / "mastered" ... → status key (or null)
+function parseStatusText(text) {
+  const t = (text || '').toLowerCase();
+  return ['struggling', 'mastered', 'familiar', 'learning', 'new'].find(k => t.includes(k)) || null;
+}
+
+// Put imported progress onto a freshly added word. The status column wins if it
+// disagrees with mistakes/streak (e.g. it was edited by hand in a spreadsheet).
+function applyImportedProgress(word, r) {
+  if (r.mistakes !== null) word.mistakes = r.mistakes;
+  if (r.streak !== null) word.streakCorrect = r.streak;
+  const touched = (word.mistakes || 0) > 0 || (word.streakCorrect || 0) > 0;
+  if (r.status ? r.status !== 'new' : touched) {
+    word.lastSeen = Date.now();
+    word.timesShown = (word.mistakes || 0) + (word.streakCorrect || 0);
+  }
+  if (r.status && getWordStatus(word) !== r.status) setWordStatus(word, r.status);
 }
 
 function parseCsvLine(line, delimiter) {
@@ -3525,7 +3559,8 @@ function importData(rows, defaultTopic, defaultEmoji) {
       (w.l2 || '').toLowerCase() === r.l2.toLowerCase()
     );
     if (!dupe) {
-      addWord(r.l1, r.l2, topic.id);
+      const word = addWord(r.l1, r.l2, topic.id);
+      if (word) applyImportedProgress(word, r);
       added++;
     }
   });
