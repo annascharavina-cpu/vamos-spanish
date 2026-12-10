@@ -2484,21 +2484,21 @@ function updateStudyPoolBadge() {
   renderHeaderStats();
 }
 
+// Fisher–Yates: every order is equally likely (sort with a random comparator is not)
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 function buildSessionDeck(wordPool, { allMastered = false } = {}) {
-  const struggling = wordPool.filter(w => getWordStatus(w) === 'struggling');
-  const newOnes = wordPool.filter(w => getWordStatus(w) === 'new');
-  const learning = wordPool.filter(w => getWordStatus(w) === 'learning');
-  const familiar = wordPool.filter(w => getWordStatus(w) === 'familiar');
   const mastered = wordPool.filter(w => getWordStatus(w) === 'mastered');
-
-  struggling.sort((a, b) => b.mistakes - a.mistakes);
-  const middle = [...newOnes, ...learning, ...familiar];
-  middle.sort(() => Math.random() - 0.5);
-  // Hand-picked sets keep every word; otherwise review only half of mastered ones
-  const masteredReview = allMastered ? mastered.slice() : mastered.slice(0, Math.ceil(mastered.length / 2));
-  masteredReview.sort(() => Math.random() - 0.5);
-
-  return [...struggling, ...middle, ...masteredReview].map(w => w.id);
+  const rest = wordPool.filter(w => getWordStatus(w) !== 'mastered');
+  // Hand-picked sets keep every word; otherwise review a random half of mastered ones
+  const masteredReview = allMastered ? mastered : shuffle(mastered.slice()).slice(0, Math.ceil(mastered.length / 2));
+  return shuffle([...rest, ...masteredReview]).map(w => w.id);
 }
 
 // customIds: hand-picked word ids from the All Words table (ignores topic/status filters)
