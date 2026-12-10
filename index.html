@@ -1667,6 +1667,7 @@
           <span class="setup-label">Status:</span>
           <button class="filter-chip active" data-filter="all">All</button>
           <button class="filter-chip" data-filter="struggling">⚠ Struggling</button>
+          <button class="filter-chip" data-filter="learning">↻ Learning</button>
           <button class="filter-chip" data-filter="familiar">◐ Familiar</button>
           <button class="filter-chip" data-filter="mastered">✓ Mastered</button>
           <button class="filter-chip" data-filter="new">⊙ New</button>
@@ -1689,6 +1690,7 @@
           </div>
         </div>
         <span style="margin-left:auto" class="setup-label" id="rowCount"></span>
+        <button class="btn primary small" id="studyShownWords" title="Study every word shown in the table">→ Study shown</button>
       </div>
       <div class="float-head" id="floatHead"><div class="float-head-inner" id="floatHeadInner"></div></div>
       <div class="table-scroll" id="wordsTableScroll">
@@ -1914,7 +1916,7 @@ let state = {
   cellOverrides: new Set(), // "wordId:l1" / "wordId:l2" cells flipped against their column's show/hide setting
   excludeStatuses: new Set(),
   session: null,
-  filter: 'all',
+  filterStatuses: new Set(), // empty = all statuses
   search: '',
   direction: 'l1-l2', // l1 → l2 or l2 → l1
   langLabels: { l1: 'Language 1', l2: 'Language 2' },
@@ -3132,8 +3134,8 @@ function renderWordsTable() {
   let rows = state.words.slice();
 
   // Status filter
-  if (state.filter !== 'all') {
-    rows = rows.filter(w => getWordStatus(w) === state.filter);
+  if (state.filterStatuses.size > 0) {
+    rows = rows.filter(w => state.filterStatuses.has(getWordStatus(w)));
   }
   // Topic filter
   if (state.wordsFilterTopics.size > 0) {
@@ -3155,6 +3157,9 @@ function renderWordsTable() {
   });
 
   document.getElementById('rowCount').textContent = `${rows.length} of ${state.words.length}`;
+  const studyShown = document.getElementById('studyShownWords');
+  studyShown.textContent = `→ Study ${rows.length} shown`;
+  studyShown.disabled = rows.length === 0;
 
   // Drop selections for words that were deleted (locally or via sync)
   const existingIds = new Set(state.words.map(w => w.id));
@@ -3402,13 +3407,28 @@ document.getElementById('wordSearch').addEventListener('input', (e) => {
   state.search = e.target.value;
   renderWordsTable();
 });
+// Status chips: pick several at once; "All" clears the choice
+function renderStatusChips() {
+  document.querySelectorAll('.filter-chip').forEach(c => {
+    const f = c.dataset.filter;
+    c.classList.toggle('active', f === 'all' ? state.filterStatuses.size === 0 : state.filterStatuses.has(f));
+  });
+}
 document.querySelectorAll('.filter-chip').forEach(chip => {
   chip.addEventListener('click', () => {
-    document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
-    chip.classList.add('active');
-    state.filter = chip.dataset.filter;
+    const f = chip.dataset.filter;
+    if (f === 'all') state.filterStatuses.clear();
+    else if (state.filterStatuses.has(f)) state.filterStatuses.delete(f);
+    else state.filterStatuses.add(f);
+    renderStatusChips();
     renderWordsTable();
   });
+});
+document.getElementById('studyShownWords').addEventListener('click', () => {
+  if (visibleWordIds.length === 0) return;
+  startSession(visibleWordIds.slice());
+  if (!state.session) return;
+  document.querySelector('[data-view=study]').click();
 });
 // Column eye toggles show/hide every word in the column (and drop single-cell flips there)
 function clearCellOverrides(col) {
